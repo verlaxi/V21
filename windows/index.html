@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>V21 // DEMA CONTROL</title>
+<style>
+    :root {
+        --accent: #E62E2D;
+        --accent-glow: rgba(230, 46, 45, 0.55);
+        --accent-soft: rgba(230, 46, 45, 0.16);
+        --bg-base: #050507;
+        --bg-panel: rgba(8, 8, 11, 0.94);
+        --text-main: #f0f0f4;
+        --text-dim: #75757e;
+        --border-subtle: rgba(255, 255, 255, 0.07);
+    }
+    body.connected {
+        --accent: #FCE300;
+        --accent-glow: rgba(252, 227, 0, 0.52);
+        --accent-soft: rgba(252, 227, 0, 0.14);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; }
+    body { background-color: var(--bg-base); color: var(--text-main); height: 100vh; width: 100vw; overflow: hidden; }
+    .app-window {
+        width: 100vw; height: 100vh; display: grid;
+        grid-template-columns: clamp(64px, 6.8vw, 78px) minmax(360px, 1fr) clamp(265px, 27vw, 340px);
+        position: relative; background: #040406; overflow: hidden;
+    }
+    .app-window::before {
+        content: ''; position: absolute; inset: 0;
+        background-image:
+            repeating-linear-gradient(0deg, rgba(0,0,0,0.26) 0px, rgba(0,0,0,0.26) 1px, transparent 1px, transparent 3px),
+            repeating-linear-gradient(90deg, rgba(255,255,255,0.01) 0px, rgba(255,255,255,0.01) 1px, transparent 1px, transparent 10px),
+            repeating-linear-gradient(135deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 16px);
+        pointer-events: none; z-index: 2; opacity: 0.6;
+    }
+    .app-window::after {
+        content: ''; position: absolute; inset: 0;
+        background: radial-gradient(circle at 48% 62%, var(--accent-soft) 0%, transparent 52%), radial-gradient(circle at 50% 50%, transparent 48%, rgba(0,0,0,0.92) 100%);
+        pointer-events: none; z-index: 2; opacity: 0; transition: opacity 1.6s ease, background 0.6s ease;
+    }
+    body.ignited .app-window::after { opacity: 1; }
+    #rockCanvas, #sceneCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    #rockCanvas { z-index: 1; opacity: 0.9; }
+    #sceneCanvas { z-index: 3; }
+
+    .sidebar, .top-telemetry-bar, .status-block, .bottom-area, .right-panel {
+        opacity: 0; transform: translateY(8px);
+        transition: opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1), transform 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .power-wrapper { opacity: 0; transform: scale(0.92); transition: opacity 1.2s ease, transform 1.2s cubic-bezier(0.22, 1, 0.36, 1); }
+    body.ignited .sidebar           { opacity: 1; transform: translateY(0); transition-delay: 0.15s; }
+    body.ignited .top-telemetry-bar { opacity: 1; transform: translateY(0); transition-delay: 0.25s; }
+    body.ignited .power-wrapper     { opacity: 1; transform: scale(1);      transition-delay: 0.30s; }
+    body.ignited .status-block      { opacity: 1; transform: translateY(0); transition-delay: 0.45s; }
+    body.ignited .bottom-area       { opacity: 1; transform: translateY(0); transition-delay: 0.60s; }
+    body.ignited .right-panel       { opacity: 1; transform: translateY(0); transition-delay: 0.50s; }
+
+    .sidebar {
+        background: rgba(5, 5, 7, 0.96); border-right: 1px solid var(--border-subtle);
+        display: flex; flex-direction: column; align-items: center; padding: clamp(12px, 2vh, 18px) 0; z-index: 6; backdrop-filter: blur(10px);
+    }
+    .v21-brand {
+        display: flex; flex-direction: column; align-items: center; margin-bottom: clamp(14px, 2.5vh, 24px);
+        cursor: pointer; position: relative; padding: 7px 9px; border: 1px solid rgba(255,255,255,0.14);
+        background: rgba(255,255,255,0.02); border-radius: 4px; transition: border-color 0.4s, box-shadow 0.4s, transform 0.15s;
+    }
+    .v21-brand:active { transform: scale(0.93); }
+    .v21-brand::before, .v21-brand::after { content: ''; position: absolute; width: 6px; height: 6px; border-color: var(--accent); border-style: solid; transition: border-color 0.4s; }
+    .v21-brand::before { top: -2px; left: -2px; border-width: 2px 0 0 2px; }
+    .v21-brand::after  { bottom: -2px; right: -2px; border-width: 0 2px 2px 0; }
+    body.connected .v21-brand { border-color: var(--accent); box-shadow: 0 0 14px var(--accent-soft); }
+    .v21-logo-text { font-family: 'Consolas', monospace; font-size: clamp(16px, 2vmin, 20px); font-weight: 900; letter-spacing: 2px; line-height: 1; color: var(--text-main); transition: color 0.4s, text-shadow 0.4s; }
+    body.connected .v21-logo-text { color: var(--accent); text-shadow: 0 0 12px var(--accent-glow); }
+    .v21-sub-text { font-family: 'Consolas', monospace; font-size: 7.5px; letter-spacing: 2.5px; color: var(--accent); margin-top: 4px; font-weight: 700; transition: color 0.4s; }
+    .nav-list { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+    .nav-btn {
+        height: clamp(46px, 6.5vh, 54px); width: 100%; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 3px; cursor: pointer; position: relative;
+        color: var(--text-dim); transition: color 0.25s, background 0.25s;
+    }
+    .nav-btn:hover { color: var(--text-main); background: rgba(255,255,255,0.03); }
+    .nav-btn.active { color: var(--accent); background: linear-gradient(90deg, var(--accent-soft) 0%, transparent 100%); }
+    .nav-btn.active::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    .nav-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; flex-shrink: 0; }
+    .nav-caption { font-family: 'Consolas', monospace; font-size: 7.5px; letter-spacing: 1px; font-weight: 700; text-transform: uppercase; opacity: 0.85; }
+    .sidebar-bottom { margin-top: auto; font-family: 'Consolas', monospace; font-size: 10px; color: var(--text-dim); letter-spacing: 1px; writing-mode: vertical-rl; transform: rotate(180deg); opacity: 0.6; }
+
+    .main-area {
+        position: relative; display: grid; grid-template-rows: auto 1fr auto;
+        padding: clamp(10px, 2vh, 18px) clamp(18px, 3.2vw, 44px) clamp(12px, 2.4vh, 28px);
+        overflow: hidden; z-index: 4; height: 100vh; min-width: 0;
+    }
+    .top-telemetry-bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 5;
+        font-family: 'Consolas', monospace; font-size: clamp(8.5px, 1.15vmin, 10px); letter-spacing: 1.8px; color: var(--text-dim);
+        border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: clamp(6px, 1vh, 10px); white-space: nowrap; overflow: hidden;
+    }
+    .telemetry-status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); margin-right: 8px; vertical-align: middle; }
+    .center-content { display: flex; align-items: center; justify-content: space-between; gap: clamp(14px, 2.2vw, 28px); z-index: 5; width: 100%; min-height: 0; align-self: center; padding: clamp(6px, 1.5vh, 16px) 0; }
+    .status-block { flex: 1 1 auto; min-width: 0; max-width: 62%; text-shadow: 0 4px 20px rgba(0,0,0,0.98), 0 1px 4px rgba(0,0,0,0.95); }
+    .status-label { font-size: clamp(9px, 1.35vmin, 12px); letter-spacing: clamp(4px, 0.7vmin, 7px); color: var(--text-dim); margin-bottom: clamp(4px, 0.9vh, 10px); font-weight: 700; }
+    .status-title { font-size: clamp(16px, 3.1vmin, 30px); letter-spacing: clamp(3px, 0.75vmin, 8px); font-weight: 800; color: var(--text-main); margin-bottom: clamp(6px, 1.2vh, 12px); white-space: nowrap; transition: color 0.35s, text-shadow 0.35s; }
+    body.connected .status-title { color: var(--accent); text-shadow: 0 0 22px var(--accent-glow); }
+    .status-sub { font-size: clamp(10px, 1.4vmin, 12.5px); color: #c6c6d0; margin-bottom: clamp(10px, 2vh, 20px); font-style: italic; letter-spacing: 0.3px; line-height: 1.4; max-width: clamp(210px, 26vw, 340px); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .status-line { width: clamp(100px, 16vmin, 185px); height: 2px; background: linear-gradient(90deg, var(--accent) 0%, transparent 100%); box-shadow: 0 0 10px var(--accent); transition: background 0.35s, box-shadow 0.35s; }
+
+    .power-wrapper { position: relative; width: clamp(128px, 23vmin, 232px); height: clamp(128px, 23vmin, 232px); flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+    .power-wrapper::before { content: ''; position: absolute; inset: -14%; border-radius: 50%; background: radial-gradient(circle, var(--accent-glow) 0%, rgba(0,0,0,0) 68%); opacity: 0.35; pointer-events: none; z-index: 0; transition: opacity 0.4s ease, background 0.4s ease; }
+    body.connected .power-wrapper::before { opacity: 0.55; }
+    .outer-ring { position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,0.08); background: radial-gradient(circle, rgba(10,10,14,0.48) 0%, rgba(6,6,9,0.84) 100%); box-shadow: 0 14px 40px rgba(0,0,0,0.9); backdrop-filter: blur(3px); z-index: 1; }
+    .power-arc-svg { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); border-radius: 50%; overflow: hidden; z-index: 2; pointer-events: none; transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+    body.connected .power-arc-svg { transform: rotate(180deg); }
+    .arc-glow-main { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 215 95; transition: stroke 0.4s; }
+    .arc-glow-halo { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 215 95; opacity: 0.28; transition: stroke 0.4s; }
+    .arc-glow-faint { fill: none; stroke: var(--accent); stroke-width: 1; opacity: 0.32; transition: stroke 0.4s; }
+    .power-btn { position: relative; width: 70%; height: 70%; border-radius: 50%; background: radial-gradient(circle at 32% 28%, rgba(28,28,34,0.94), rgba(8,8,11,0.98) 78%); border: 1px solid rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: transform 0.15s ease, border-color 0.35s, box-shadow 0.35s; z-index: 4; outline: none; }
+    .power-btn:hover { transform: scale(1.035); border-color: var(--accent); box-shadow: 0 0 24px var(--accent-soft); }
+    .power-btn:active { transform: scale(0.95); }
+    .power-btn svg { width: clamp(28px, 5.2vmin, 46px); height: clamp(28px, 5.2vmin, 46px); stroke: #a0a0aa; stroke-width: 1.8; fill: none; transition: stroke 0.35s; pointer-events: none; }
+    body.connected .power-btn { border-color: rgba(252,227,0,0.45); box-shadow: inset 0 0 18px rgba(252,227,0,0.14), 0 0 22px rgba(252,227,0,0.2); }
+    body.connected .power-btn svg { stroke: var(--accent); }
+
+    .bottom-area { display: flex; flex-direction: column; gap: clamp(6px, 1.1vh, 10px); z-index: 5; width: 100%; min-width: 0; }
+    .stats-bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.65fr) minmax(0, 1.25fr);
+        background: rgba(10,10,14,0.86); border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 9px; padding: clamp(7px, 1.3vh, 12px) clamp(10px, 1.6vw, 18px);
+        backdrop-filter: blur(14px); width: 100%; overflow: hidden;
+    }
+    .stat-item { display: flex; align-items: center; gap: clamp(8px, 1vw, 12px); padding: 0 clamp(6px, 1vw, 12px); border-right: 1px solid rgba(255,255,255,0.06); min-width: 0; overflow: hidden; }
+    .stat-item:first-child { padding-left: 0; }
+    .stat-item:last-child  { border-right: none; }
+    .stat-item > div { min-width: 0; flex: 1; overflow: hidden; }
+    .stat-item svg { width: clamp(15px, 2vmin, 20px); height: clamp(15px, 2vmin, 20px); stroke: var(--accent); fill: none; stroke-width: 1.7; flex-shrink: 0; transition: stroke 0.35s; }
+    .stat-label { font-size: clamp(8.5px, 1.1vmin, 10.5px); color: var(--text-dim); margin-bottom: 1px; text-transform: uppercase; letter-spacing: 1px; }
+    .stat-val { font-size: clamp(11px, 1.45vmin, 13px); font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 210px; }
+    .speed-sub { font-family: 'Consolas', monospace; font-size: 10.5px; color: var(--accent); margin-left: 7px; font-weight: 700; }
+
+    .sub-banner { display: flex; align-items: center; justify-content: space-between; background: rgba(9,9,12,0.86); border: 1px solid rgba(255,255,255,0.07); border-radius: 9px; padding: clamp(6px, 1.1vh, 10px) clamp(12px, 1.6vw, 18px); cursor: pointer; transition: border-color 0.3s, background 0.3s; backdrop-filter: blur(12px); min-width: 0; overflow: hidden; }
+    .sub-banner:hover { border-color: var(--accent); background: rgba(18,18,24,0.94); }
+    .sub-banner-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; overflow: hidden; }
+    .sub-banner-left > div { min-width: 0; flex: 1; overflow: hidden; }
+    .bolt-icon { width: clamp(15px, 1.8vmin, 18px); height: clamp(15px, 1.8vmin, 18px); fill: var(--accent); transition: fill 0.35s; flex-shrink: 0; }
+    .sub-title { font-size: clamp(10.5px, 1.35vmin, 12px); font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub-desc { font-size: clamp(9.5px, 1.2vmin, 11px); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; font-family: 'Consolas', monospace; }
+
+    .right-panel { background: var(--bg-panel); border-left: 1px solid var(--border-subtle); padding: clamp(8px, 1.5vh, 14px) clamp(10px, 1.4vw, 16px); display: flex; flex-direction: column; justify-content: space-between; z-index: 6; backdrop-filter: blur(12px); height: 100vh; overflow: hidden; }
+    .window-controls-row { display: flex; align-items: center; justify-content: space-between; padding-bottom: clamp(5px, 1vh, 8px); margin-bottom: clamp(4px, 0.8vh, 6px); border-bottom: 1px solid rgba(255,255,255,0.06); flex-shrink: 0; }
+    .win-tag { font-family: 'Consolas', monospace; font-size: 9px; letter-spacing: 1.5px; color: var(--text-dim); }
+    .win-btns { display: flex; gap: 6px; }
+    .win-pill-btn { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12); color: var(--text-dim); font-family: 'Consolas', monospace; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; padding: 3px 7px; border-radius: 4px; cursor: pointer; transition: all 0.2s; }
+    .win-pill-btn:hover { color: var(--text-main); border-color: var(--accent); background: var(--accent-soft); }
+    .win-pill-btn.danger:hover { color: #fff; background: #e62e2d; border-color: #e62e2d; }
+    .dema-top-archive { display: grid; grid-template-columns: 1fr 1.05fr; gap: 6px; flex-shrink: 0; }
+    .dema-municipal-stamp { border: 1px solid rgba(255,255,255,0.22); padding: 5px 7px; display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,0.015); }
+    .stamp-left { display: flex; flex-direction: column; gap: 2px; }
+    .stamp-dema-box { border: 1px solid var(--text-main); padding: 1px 4px; font-family: 'Consolas', monospace; font-size: 8.5px; letter-spacing: 2px; font-weight: 700; color: var(--text-main); text-align: center; }
+    .stamp-micro { font-size: 5px; letter-spacing: 0.8px; color: var(--text-dim); line-height: 1.2; font-family: 'Consolas', monospace; }
+    .compass-svg { width: 30px; height: 30px; flex-shrink: 0; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+    .trench-glyphs-cluster { border: 1px solid rgba(255,255,255,0.18); padding: 4px 6px; background: rgba(255,255,255,0.015); display: flex; align-items: center; justify-content: center; }
+    .glyphs-svg { width: 100%; height: clamp(38px, 6vh, 50px); stroke: var(--text-main); fill: none; transition: stroke 0.4s; }
+    body.connected .glyphs-svg { stroke: var(--accent); }
+
+    /* Фиксированная геометрия контейнера Колеса Демы и легенды — 0% тряски при любом размере окна */
+    .dema-map-box { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(6px, 1.2vh, 10px); margin: 2px 0; overflow: hidden; }
+    .dema-svg { width: clamp(135px, 23vmin, 215px); height: clamp(135px, 23vmin, 215px); flex-shrink: 0; overflow: visible; transform: translateZ(0); }
+    .dema-outer-double { fill: rgba(7,7,10,0.78); stroke: rgba(255,255,255,0.65); stroke-width: 1.4; }
+    .dema-ring-thin { fill: none; stroke: rgba(255,255,255,0.35); stroke-width: 0.9; }
+    .dema-ring-accent { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; transition: stroke 0.4s; animation: slowSpin 48s linear infinite; transform-origin: 120px 120px; }
+    @keyframes slowSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .necro-plot { fill: rgba(255,255,255,0.07); stroke: rgba(255,255,255,0.48); stroke-width: 0.65; transition: stroke 0.4s, fill 0.4s; }
+    body.connected .necro-plot { stroke: rgba(252,227,0,0.65); fill: rgba(252,227,0,0.12); }
+    .inner-sector-wall { stroke: rgba(255,255,255,0.65); stroke-width: 1.1; pointer-events: none; }
+
+    /* Стабильные башни без изменения геометрии r при hover + широкая невидимая зона захвата курсора */
+    .bishop-hit-area { fill: transparent; stroke: transparent; cursor: pointer; }
+    .bishop-circle { fill: #09090c; stroke: rgba(255,255,255,0.28); stroke-width: 1.5; pointer-events: none; transition: fill 0.2s ease, stroke 0.2s ease; }
+    .bishop-circle.has-server { fill: rgba(230, 46, 45, 0.32); stroke: var(--accent); stroke-width: 1.9; }
+    body.connected .bishop-circle.has-server { fill: rgba(252, 227, 0, 0.32); stroke: var(--accent); }
+    .bishop-circle.hovered-node { stroke: #ffffff !important; stroke-width: 2.2; }
+    .bishop-circle.selected-node { fill: var(--accent) !important; stroke: #ffffff !important; stroke-width: 2.3; }
+
+    .center-vial-dot { fill: none; stroke: rgba(255,255,255,0.65); stroke-width: 0.9; pointer-events: none; }
+    body.connected .center-vial-dot { stroke: var(--accent); fill: rgba(252,227,0,0.35); }
+    .map-label-micro { fill: rgba(255,255,255,0.72); font-family: 'Consolas', monospace; font-size: 5.5px; letter-spacing: 1.6px; text-anchor: middle; font-weight: 700; pointer-events: none; }
+
+    .dema-legend {
+        width: 100%; height: 62px; flex-shrink: 0;
+        background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.07);
+        border-radius: 7px; padding: 6px 10px; font-size: clamp(8.5px, 1.1vmin, 10px);
+        color: var(--text-dim); display: flex; flex-direction: column; justify-content: space-between;
+        overflow: hidden;
+    }
+    .legend-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 15px; overflow: hidden; white-space: nowrap; }
+    .legend-row > span:first-child { flex-shrink: 0; }
+    .legend-val { color: var(--text-main); font-family: 'Consolas', monospace; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; max-width: 68%; }
+    .legend-val.highlight { color: var(--accent); }
+    .dema-footer { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); flex-shrink: 0; }
+    .tape-stripes { display: flex; gap: 4px; }
+    .stripe { width: 12px; height: 8px; background: var(--accent); transform: skewX(-28deg); transition: background 0.35s; }
+    .stripe.dim { background: #2e2e34; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.86); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; z-index: 50; }
+    .modal-backdrop.open { display: flex; }
+    .modal-card { width: min(510px, 92vw); background: #101014; border: 1px solid rgba(255,255,255,0.14); border-top: 3px solid var(--accent); border-radius: 10px; padding: 22px 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.94); }
+    .modal-card.wide { width: min(680px, 94vw); }
+    .modal-title { font-size: 13.5px; font-weight: 800; letter-spacing: 2px; margin-bottom: 6px; color: var(--text-main); font-family: 'Consolas', monospace; }
+    .modal-sub { font-size: 11.5px; color: var(--text-dim); margin-bottom: 14px; line-height: 1.45; }
+    .modal-input { width: 100%; background: #070709; border: 1px solid rgba(255,255,255,0.16); color: var(--text-main); padding: 10px 13px; border-radius: 7px; font-size: 12px; font-family: 'Consolas', monospace; outline: none; margin-bottom: 16px; user-select: text; }
+    .modal-input:focus { border-color: var(--accent); }
+
+    .settings-divider { font-family: 'Consolas', monospace; font-size: 10px; letter-spacing: 1.8px; color: var(--accent); text-transform: uppercase; margin: 4px 0 10px; border-bottom: 1px solid rgba(255,255,255,0.07); padding-bottom: 5px; font-weight: 700; }
+    .toggle-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.07); border-radius: 8px; padding: 9px 13px; transition: border-color 0.25s; }
+    .toggle-row:hover { border-color: rgba(255,255,255,0.18); }
+    .toggle-info { display: flex; flex-direction: column; gap: 2px; }
+    .toggle-name { font-size: 12px; font-weight: 700; color: var(--text-main); }
+    .toggle-hint { font-size: 10.5px; color: var(--text-dim); line-height: 1.3; }
+    .v21-switch { position: relative; width: 44px; height: 22px; flex-shrink: 0; cursor: pointer; }
+    .v21-switch input { opacity: 0; width: 0; height: 0; }
+    .v21-slider { position: absolute; inset: 0; background: #1e1e26; border: 1px solid rgba(255,255,255,0.18); border-radius: 22px; transition: 0.25s; }
+    .v21-slider::before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; bottom: 3px; background: #8e8e98; border-radius: 50%; transition: 0.25s; }
+    .v21-switch input:checked + .v21-slider { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 12px var(--accent-soft); }
+    .v21-switch input:checked + .v21-slider::before { transform: translateX(22px); background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+    .log-viewer-box {
+        width: 100%; height: 300px; background: #060608; border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 7px; padding: 12px; font-family: 'Consolas', monospace; font-size: 11px;
+        line-height: 1.45; color: #d4d4dc; overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+        user-select: text; margin-bottom: 14px;
+    }
+
+    .modal-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .modal-actions-right { display: flex; gap: 8px; margin-left: auto; }
+    .btn { padding: 8px 15px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; border: 1px solid transparent; font-family: 'Consolas', monospace; letter-spacing: 0.6px; transition: all 0.2s; }
+    .btn-cancel { background: #1f1f26; color: var(--text-main); border-color: rgba(255,255,255,0.1); }
+    .btn-cancel:hover { background: #2b2b34; }
+    .btn-save { background: var(--accent); color: #09090b; font-weight: 800; }
+    .btn-save:hover { filter: brightness(1.1); box-shadow: 0 0 14px var(--accent-glow); }
+
+    .v21-toast {
+        position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px);
+        background: rgba(12, 12, 16, 0.96); border: 1px solid var(--accent); color: var(--text-main);
+        padding: 7px 16px; border-radius: 6px; font-family: 'Consolas', monospace; font-size: 11px;
+        letter-spacing: 1px; opacity: 0; pointer-events: none; transition: all 0.3s ease; z-index: 90;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.85);
+    }
+    .v21-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="app-window">
+    <canvas id="rockCanvas"></canvas>
+
+    <aside class="sidebar">
+        <div class="v21-brand" onclick="triggerIgnitionSequence()" title="Повторить анимацию поджига машины">
+            <div class="v21-logo-text">V21</div>
+            <div class="v21-sub-text">||-//</div>
+        </div>
+        <nav class="nav-list">
+            <div class="nav-btn active" id="navHome" title="Главная панель управления" onclick="switchNav(this)">
+                <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+                <span class="nav-caption">MAIN</span>
+            </div>
+            <div class="nav-btn" title="Обновить подписку по протоколам и измерить TCP-пинг" onclick="switchNav(this); pingAndSync();">
+                <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="nav-caption">PING</span>
+            </div>
+            <div class="nav-btn" title="Очистить DNS-кэш провайдера (если сайт не открывается после старта VPN)" onclick="switchNav(this); resetNetworkStack();">
+                <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke-linejoin="round"/></svg>
+                <span class="nav-caption">FLUSH</span>
+            </div>
+            <div class="nav-btn" title="Открыть живой журнал ядра Xray (core/xray_output.log)" onclick="switchNav(this); openLogsModal();">
+                <svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                <span class="nav-caption">LOGS</span>
+            </div>
+            <div class="nav-btn" title="Настройки подписки и ползунки" onclick="switchNav(this); openModal();">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.41 1.09H21a2 2 0 1 1 0 4h-.09c-.64.07-1.15.49-1.51 1.09z"/></svg>
+                <span class="nav-caption">SETUP</span>
+            </div>
+        </nav>
+        <div class="sidebar-bottom">CLANCY // 021</div>
+    </aside>
+
+    <main class="main-area">
+        <canvas id="sceneCanvas"></canvas>
+
+        <div class="top-telemetry-bar">
+            <div><span class="telemetry-status-dot"></span><span id="telemetryLeft">DMAORG.INFO // VIOLATION CODE 15398642_14</span></div>
+            <div id="telemetryRight">ENCRYPTION: VLESS-REALITY</div>
+        </div>
+
+        <div class="center-content">
+            <div class="status-block">
+                <div class="status-label">V P N</div>
+                <div class="status-title" id="statusTitle">DISCONNECTED</div>
+                <div class="status-sub" id="statusSub">"No one ever leaves. The Bishops know your name, and Vialism is your only end."</div>
+                <div class="status-line"></div>
+            </div>
+
+            <div class="power-wrapper">
+                <div class="outer-ring"></div>
+                <svg class="power-arc-svg" viewBox="0 0 100 100">
+                    <circle class="arc-glow-faint" cx="50" cy="50" r="45"/>
+                    <circle class="arc-glow-halo"  cx="50" cy="50" r="45"/>
+                    <circle class="arc-glow-main"  cx="50" cy="50" r="45"/>
+                </svg>
+                <button type="button" class="power-btn" id="powerBtn" title="Активировать туннель V21">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12 2v10" stroke-linecap="round"/>
+                        <path d="M18.36 6.64a9 9 0 1 1-12.73 0" stroke-linecap="round"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="bottom-area">
+            <div class="stats-bar">
+                <div class="stat-item">
+                    <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.5-7-12a7 7 0 1 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+                    <div><div class="stat-label">Server</div><div class="stat-val" id="serverName">Dema</div></div>
+                </div>
+                <div class="stat-item" onclick="pingCurrentServer()" style="cursor:pointer;" title="Нажми для замера пинга">
+                    <svg viewBox="0 0 24 24"><path d="M4 18v-4M9 18v-8M14 18V8M19 18V4" stroke-linecap="round"/></svg>
+                    <div><div class="stat-label">Ping</div><div class="stat-val" id="pingVal">—</div></div>
+                </div>
+                <div class="stat-item">
+                    <svg viewBox="0 0 24 24"><path d="M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div>
+                        <div class="stat-label">Data / Speed</div>
+                        <div class="stat-val"><span id="dataVal">0 B</span><span class="speed-sub" id="speedVal"></span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sub-banner" onclick="openModal()">
+                <div class="sub-banner-left">
+                    <svg class="bolt-icon" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                    <div>
+                        <div class="sub-title" id="subBannerTitle">Access Token / Subscription (Sector #1)</div>
+                        <div class="sub-desc" id="subBannerDesc">Нажми, чтобы вставить ссылку подписки https:// (авторазбор протоколов) или ключ VLESS / Hysteria 2</div>
+                    </div>
+                </div>
+                <span style="color: var(--text-dim); font-size: 18px;">›</span>
+            </div>
+        </div>
+    </main>
+
+    <aside class="right-panel">
+        <div class="window-controls-row">
+            <span class="win-tag">V21 // SYSTEM</span>
+            <div class="win-btns">
+                <button class="win-pill-btn" onclick="minimizeToTray()">▽ В ТРЕЙ</button>
+                <button class="win-pill-btn danger" onclick="quitFullApp()">✕ ВЫХОД</button>
+            </div>
+        </div>
+
+        <div class="dema-top-archive">
+            <div class="dema-municipal-stamp">
+                <div class="stamp-left">
+                    <div class="stamp-dema-box">DEMA</div>
+                    <div class="stamp-micro">SACRED<br>MUNICIPALITY<br>UNITED VIALISTS</div>
+                </div>
+                <svg class="compass-svg" id="demaCompassSvg" viewBox="0 0 40 40">
+                    <circle cx="20" cy="20" r="15" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="1"/>
+                    <line x1="20" y1="2" x2="20" y2="38" stroke="var(--accent)" stroke-width="1.2"/>
+                    <line x1="2" y1="20" x2="38" y2="20" stroke="rgba(255,255,255,0.55)" stroke-width="1"/>
+                    <polygon points="20,4 17,18 23,18" fill="var(--accent)"/>
+                    <polygon points="20,36 17,22 23,22" fill="rgba(255,255,255,0.4)"/>
+                    <text x="36" y="18" fill="var(--accent)" font-size="5" font-family="Consolas">E</text>
+                </svg>
+            </div>
+
+            <div class="trench-glyphs-cluster">
+                <svg class="glyphs-svg" viewBox="0 0 140 66">
+                    <circle cx="18" cy="12" r="7.5" stroke-width="1.7"/><line x1="18" y1="4.5" x2="18" y2="46" stroke-width="1.7"/>
+                    <line x1="8" y1="24" x2="28" y2="24" stroke-width="1.6"/><line x1="8" y1="29" x2="28" y2="29" stroke-width="1.6"/><line x1="8" y1="34" x2="28" y2="34" stroke-width="1.6"/>
+                    <ellipse cx="48" cy="12" rx="7" ry="8" stroke-width="1.7"/><path d="M43,9 Q46,13 46,16 M53,9 Q50,13 50,16" stroke-width="1.3"/>
+                    <line x1="48" y1="20" x2="48" y2="46" stroke-width="1.7"/><line x1="38" y1="24" x2="58" y2="24" stroke-width="1.6"/><line x1="38" y1="29" x2="58" y2="29" stroke-width="1.6"/><line x1="38" y1="34" x2="58" y2="34" stroke-width="1.6"/>
+                    <path d="M78,7 V44 M69,15 V26 H87 V15" stroke-width="2.1" stroke-linecap="square"/>
+                    <g stroke-width="2.1" stroke-linecap="round"><line x1="104" y1="11" x2="104" y2="37"/><line x1="110" y1="11" x2="110" y2="37"/><line x1="115" y1="24" x2="120" y2="24"/><line x1="128" y1="11" x2="121" y2="37"/><line x1="134" y1="11" x2="127" y2="37"/></g>
+                    <line x1="6" y1="57" x2="54" y2="57" stroke-width="1.2"/>
+                    <text x="10" y="60" fill="currentColor" stroke="none" font-family="Consolas, monospace" font-size="11" font-weight="900" letter-spacing="3.5">FPE</text>
+                    <text x="64" y="60" fill="var(--accent)" stroke="none" font-family="Consolas, monospace" font-size="8.5" font-weight="800" letter-spacing="1.5">EAST IS UP</text>
+                </svg>
+            </div>
+        </div>
+
+        <div class="dema-map-box">
+            <svg class="dema-svg" viewBox="0 0 240 240">
+                <circle class="dema-outer-double" cx="120" cy="120" r="112"/>
+                <circle class="dema-ring-thin" cx="120" cy="120" r="108"/>
+                <line x1="120" y1="8" x2="120" y2="232" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+                <line x1="8" y1="120" x2="232" y2="120" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+                <g id="necropolisBlocks"></g>
+                <circle class="dema-ring-accent" cx="120" cy="120" r="54"/>
+                <circle cx="120" cy="120" r="48" fill="#050507" stroke="rgba(255,255,255,0.5)" stroke-width="1.2"/>
+                <circle cx="120" cy="120" r="24" fill="#08080c" stroke="rgba(255,255,255,0.65)" stroke-width="1.2"/>
+                <g id="bishopDistricts"></g>
+                <g id="centerVialGrid"></g>
+                <text class="map-label-micro" x="120" y="57">GLORIOUS VISTA</text>
+                <text class="map-label-micro" x="120" y="198">NECROPOLIS</text>
+            </svg>
+
+            <div class="dema-legend">
+                <div class="legend-row"><span>BISHOP SECTOR</span><span class="legend-val highlight" id="demaSectorCode">01 // EMPTY SECTOR</span></div>
+                <div class="legend-row"><span>PROTOCOL</span><span class="legend-val" id="protocolLabel">VLESS // REALITY</span></div>
+                <div class="legend-row"><span>PERIMETER</span><span class="legend-val" id="perimeterStatus">LOCKED (9 BISHOPS)</span></div>
+            </div>
+        </div>
+
+        <div class="dema-footer">
+            <span style="font-size: 9.5px; letter-spacing: 2px; color: var(--text-dim); font-family: Consolas, monospace;">STAY ALIVE // ||-//</span>
+            <div class="tape-stripes"><div class="stripe dim"></div><div class="stripe"></div><div class="stripe"></div><div class="stripe"></div></div>
+        </div>
+    </aside>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: НАСТРОЙКА ПОДПИСКИ / КЛЮЧА + 2 СТАБИЛЬНЫХ ПОЛЗУНКА -->
+<div class="modal-backdrop" id="subModal">
+    <div class="modal-card">
+        <div class="modal-title" id="modalSectorTitle">НАСТРОЙКА ПОДПИСКИ ИЛИ СЕКТОРА #1</div>
+        <div class="modal-sub">Вставь ссылку подписки <b>https://...</b> (V21 сам разложит уникальные протоколы по башням) или одиночный ключ <b>vless://</b> или <b>hysteria2://</b> для текущего сектора:</div>
+        <input type="text" class="modal-input" id="subInput" autocomplete="off" spellcheck="false" placeholder="https://... (подписка) или vless://... / hysteria2://...">
+
+        <div class="settings-divider">ПАРАМЕТРЫ ТУННЕЛЯ V21</div>
+        <div class="toggle-list">
+            <div class="toggle-row">
+                <div class="toggle-info">
+                    <div class="toggle-name">Auto-Pause Zapret / WinDivert</div>
+                    <div class="toggle-hint">Автоматически отключает локальный обход Zapret при старте туннеля</div>
+                </div>
+                <label class="v21-switch">
+                    <input type="checkbox" id="optZapret" checked onchange="updateCoreOptions()">
+                    <span class="v21-slider"></span>
+                </label>
+            </div>
+
+            <div class="toggle-row">
+                <div class="toggle-info">
+                    <div class="toggle-name">YouTube Shorts Boost (Block UDP 443 QUIC)</div>
+                    <div class="toggle-hint">Переводит поток видео на быстрый TCP HTTP/2 без долгой подгрузки Shorts</div>
+                </div>
+                <label class="v21-switch">
+                    <input type="checkbox" id="optQuic" checked onchange="updateCoreOptions()">
+                    <span class="v21-slider"></span>
+                </label>
+            </div>
+
+            <div class="toggle-row">
+                <div class="toggle-info">
+                    <div class="toggle-name">Ускорение EDGE (Mux)</div>
+                    <div class="toggle-hint">Объединяет TCP-запросы V21-EDGE. Действует после переподключения.</div>
+                </div>
+                <label class="v21-switch">
+                    <input type="checkbox" id="optEdgeMux" aria-label="Ускорение EDGE (Mux)" onchange="updateEdgeMux(this)">
+                    <span class="v21-slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn btn-cancel" onclick="clearCurrentSlot()">Очистить слот</button>
+            <div class="modal-actions-right">
+                <button class="btn btn-cancel" onclick="closeModal()">Закрыть</button>
+                <button class="btn btn-save" onclick="saveSub()">Сохранить</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: ЧТЕНИЕ ЖИВЫХ ЛОГОВ XRAY -->
+<div class="modal-backdrop" id="logsModal">
+    <div class="modal-card wide">
+        <div class="modal-title">V21 // ЖУРНАЛ ЯДРА XRAY (CORE/XRAY_OUTPUT.LOG)</div>
+        <div class="modal-sub">События сетевого драйвера Wintun и статистика подключений VLESS Reality:</div>
+        <div class="log-viewer-box" id="logContentBox">Загрузка журнала...</div>
+        <div class="modal-actions">
+            <button class="btn btn-cancel" onclick="clearXrayLogs()">Очистить лог</button>
+            <div class="modal-actions-right">
+                <button class="btn btn-cancel" onclick="copyXrayLogs()">Скопировать</button>
+                <button class="btn btn-cancel" onclick="refreshXrayLogs()">Обновить</button>
+                <button class="btn btn-save" onclick="closeLogsModal()">Закрыть</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="v21-toast" id="v21Toast"></div>
+
+<script>
+    let gSavedUrl = '';
+    let gMasterSub = '';
+    let gActiveNode = 0;
+    let gSlotsMask = 0;
+    let gSlotNames = Array(9).fill('EMPTY SECTOR');
+    let gActiveProto = 'NONE';
+
+    function showToast(msg) {
+        const t = document.getElementById('v21Toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(window._toastTimer);
+        window._toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    function buildAuthenticDemaMap() {
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const necroGroup = document.getElementById('necropolisBlocks');
+        const bishopGroup = document.getElementById('bishopDistricts');
+        const gridGroup = document.getElementById('centerVialGrid');
+        [{ r: 64, w: 3.4, h: 10 }, { r: 80, w: 3.8, h: 11 }, { r: 96, w: 4.2, h: 11 }].forEach(ring => {
+            for (let deg = 0; deg < 360; deg += 15) {
+                if (deg % 90 === 0) continue;
+                const rect = document.createElementNS(svgNS, 'rect');
+                rect.setAttribute('class', 'necro-plot');
+                rect.setAttribute('x', (120 - ring.w / 2).toFixed(2));
+                rect.setAttribute('y', (120 - ring.r - ring.h / 2).toFixed(2));
+                rect.setAttribute('width', ring.w);
+                rect.setAttribute('height', ring.h);
+                rect.setAttribute('rx', '0.6');
+                rect.setAttribute('transform', `rotate(${deg} 120 120)`);
+                necroGroup.appendChild(rect);
+            }
+        });
+        for (let i = 0; i < 9; i++) {
+            const angleDeg = i * 40 - 90;
+            const rad = (angleDeg * Math.PI) / 180;
+            const wallRad = ((angleDeg - 20) * Math.PI) / 180;
+            const line = document.createElementNS(svgNS, 'line');
+            line.setAttribute('class', 'inner-sector-wall');
+            line.setAttribute('x1', (120 + 24 * Math.cos(wallRad)).toFixed(2));
+            line.setAttribute('y1', (120 + 24 * Math.sin(wallRad)).toFixed(2));
+            line.setAttribute('x2', (120 + 48 * Math.cos(wallRad)).toFixed(2));
+            line.setAttribute('y2', (120 + 48 * Math.sin(wallRad)).toFixed(2));
+            bishopGroup.appendChild(line);
+
+            const cx = (120 + 36 * Math.cos(rad)).toFixed(2);
+            const cy = (120 + 36 * Math.sin(rad)).toFixed(2);
+
+            // Видимая башня с неизменным радиусом (исключает дрожание SVG)
+            const tower = document.createElementNS(svgNS, 'circle');
+            tower.setAttribute('class', 'bishop-circle' + (i === 0 ? ' selected-node' : ''));
+            tower.setAttribute('data-index', i);
+            tower.setAttribute('cx', cx);
+            tower.setAttribute('cy', cy);
+            tower.setAttribute('r', '5.0');
+            bishopGroup.appendChild(tower);
+
+            // Невидимая широкая зона клика и наведения поверх башни (радиус 11px — никакого дребезга курсора)
+            const hitArea = document.createElementNS(svgNS, 'circle');
+            hitArea.setAttribute('class', 'bishop-hit-area');
+            hitArea.setAttribute('cx', cx);
+            hitArea.setAttribute('cy', cy);
+            hitArea.setAttribute('r', '11.0');
+
+            hitArea.addEventListener('mouseenter', () => {
+                tower.classList.add('hovered-node');
+                const hasKey = (gSlotsMask & (1 << i)) !== 0;
+                const label = hasKey ? `0${i+1} // ${gSlotNames[i] || 'ACTIVE'}` : `0${i+1} // EMPTY SECTOR`;
+                document.getElementById('demaSectorCode').textContent = label;
+            });
+            hitArea.addEventListener('mouseleave', () => {
+                tower.classList.remove('hovered-node');
+                updateWheelLegend();
+            });
+            hitArea.addEventListener('click', () => {
+                selectBishopTower(i);
+            });
+            bishopGroup.appendChild(hitArea);
+        }
+        [-6.5, 0, 6.5].forEach(dx => [-6.5, 0, 6.5].forEach(dy => {
+            const dot = document.createElementNS(svgNS, 'circle');
+            dot.setAttribute('class', 'center-vial-dot');
+            dot.setAttribute('cx', 120 + dx); dot.setAttribute('cy', 120 + dy); dot.setAttribute('r', '2.1');
+            gridGroup.appendChild(dot);
+        }));
+    }
+    buildAuthenticDemaMap();
+
+    function updateWheelLegend() {
+        const hasKey = (gSlotsMask & (1 << gActiveNode)) !== 0;
+        const label = hasKey ? `0${gActiveNode+1} // ${gSlotNames[gActiveNode] || 'ACTIVE'}` : `0${gActiveNode+1} // EMPTY SECTOR`;
+        document.getElementById('demaSectorCode').textContent = label;
+
+        let protoText = 'EMPTY // STANDBY';
+        if (hasKey) {
+            protoText = ({hy2: 'HYSTERIA 2 // QUIC', ws: 'VLESS // WS TLS', xhttp: 'VLESS // XHTTP REALITY', tcp: 'VLESS // TCP REALITY'})[gActiveProto.toLowerCase()] || 'VPN';
+        }
+        document.getElementById('protocolLabel').textContent = protoText;
+
+        document.querySelectorAll('.bishop-circle').forEach((c, i) => {
+            c.classList.toggle('selected-node', i === gActiveNode);
+            c.classList.toggle('has-server', (gSlotsMask & (1 << i)) !== 0);
+        });
+    }
+
+    async function selectBishopTower(idx) {
+        gActiveNode = idx;
+        const compass = document.getElementById('demaCompassSvg');
+        if (compass) compass.style.transform = `rotate(${idx * 40}deg)`;
+        updateWheelLegend();
+
+        try {
+            const res = await fetch(API + '/switch_node?id=' + idx + '&t=' + Date.now());
+            const data = await res.json();
+            applyServerStats(data);
+            const hasKey = (gSlotsMask & (1 << idx)) !== 0;
+            showToast(hasKey ? `Сектор #${idx+1}: ${gSlotNames[idx]}` : `Сектор #${idx+1} пуст`);
+        } catch (e) {}
+    }
+
+    function renderGrungeRockTexture() {
+        const canvas = document.getElementById('rockCanvas');
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width = window.innerWidth;
+        const h = canvas.height = window.innerHeight;
+        ctx.fillStyle = '#040406';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 1600; i++) {
+            const alpha = Math.random() * 0.04;
+            ctx.fillStyle = (i % 4 === 0) ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha * 4})`;
+            ctx.beginPath();
+            ctx.arc(Math.random() * w, Math.random() * h, Math.random() * 1.8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    const sceneCanvas = document.getElementById('sceneCanvas');
+    const sCtx = sceneCanvas.getContext('2d');
+    const smokeColumns = [], flyingEmbers = [], paintBlisters = [], fogLayers = [], vultures = [];
+    let ignitionStartTime = performance.now(), uiRevealed = false, animTime = 0;
+
+    function initVultures() {
+        vultures.length = 0;
+        for (let i = 0; i < 6; i++) {
+            vultures.push({
+                angle: (i / 6) * Math.PI * 2,
+                radiusX: 85 + (i % 3) * 28,
+                radiusY: 16 + (i % 2) * 10,
+                baseY: 215 + (i % 3) * 16,
+                speed: 0.015 + (i % 3) * 0.004,
+                size: 0.72 + (i % 3) * 0.14,
+                x: 395,
+                y: 220,
+                fleeVx: (i % 2 === 0 ? -1 : 1) * (1.3 + (i % 3) * 0.45),
+                fleeVy: -(1.8 + (i % 3) * 0.55)
+            });
+        }
+    }
+
+    function triggerIgnitionSequence() {
+        document.body.classList.remove('ignited');
+        uiRevealed = false;
+        ignitionStartTime = performance.now();
+        for (let i = 0; i < smokeColumns.length; i++) smokeColumns[i].life = (i / smokeColumns.length) * 0.15;
+        initVultures();
+    }
+
+    function getIgnitionState(now) {
+        const elapsed = (now - ignitionStartTime) / 1000;
+        const carFade = Math.min(1, elapsed / 0.85);
+        const sparkFlash = (elapsed > 0.78 && elapsed < 1.30) ? Math.sin(((elapsed - 0.78) / 0.52) * Math.PI) : 0;
+        let fireGrowth = 0;
+        if (elapsed > 0.88) {
+            const t = Math.min(1, (elapsed - 0.88) / 1.85);
+            fireGrowth = Math.max(0, Math.min(1.08, 1 + 1.4 * Math.pow(t - 1, 3) + 0.4 * Math.pow(t - 1, 2)));
+        }
+        let metalHeat = 0;
+        if (elapsed > 1.10) {
+            const th = Math.min(1, (elapsed - 1.10) / 2.1);
+            metalHeat = th * th * (3 - 2 * th);
+        }
+        const smokeAlpha = elapsed > 1.30 ? Math.min(1, (elapsed - 1.30) / 2.2) : 0;
+        if (elapsed > 1.35 && !uiRevealed) { uiRevealed = true; document.body.classList.add('ignited'); }
+        return { carFade, sparkFlash, fireGrowth, metalHeat, smokeAlpha };
+    }
+
+    function initSceneObjects() {
+        sceneCanvas.width = sceneCanvas.clientWidth || window.innerWidth;
+        sceneCanvas.height = sceneCanvas.clientHeight || window.innerHeight;
+        smokeColumns.length = flyingEmbers.length = paintBlisters.length = fogLayers.length = 0;
+        initVultures();
+
+        for (let i = 0; i < 48; i++) {
+            paintBlisters.push({ x: 245 + Math.random() * 340, y: 350 + Math.random() * 48, rx: 1.5 + Math.random() * 4.8, ry: 0.8 + Math.random() * 2.2, rot: (Math.random() - 0.5) * 0.6, hot: Math.random() > 0.52 });
+        }
+        for (let i = 0; i < 18; i++) {
+            smokeColumns.push({ baseX: 270 + Math.random() * 225, baseY: 298 + Math.random() * 35, life: (i / 18) * 0.25, speed: 0.0026 + Math.random() * 0.0032, rad: 30 + Math.random() * 40, drift: -(16 + Math.random() * 34) });
+        }
+        for (let i = 0; i < 32; i++) {
+            flyingEmbers.push({ x: 255 + Math.random() * 280, y: 348 - Math.random() * 140, vx: (Math.random() - 0.58) * 1.1, vy: -(1.0 + Math.random() * 1.8), size: 0.9 + Math.random() * 1.8, alpha: 0.3 + Math.random() * 0.65, phase: Math.random() * Math.PI * 2 });
+        }
+        for (let i = 0; i < 16; i++) {
+            const isHighVeil = i < 7;
+            fogLayers.push({
+                x: isHighVeil ? (180 + Math.random() * 540) : (-80 + Math.random() * 980),
+                y: isHighVeil ? (150 + Math.random() * 115) : (278 + Math.random() * 195),
+                rx: isHighVeil ? (160 + Math.random() * 210) : (190 + Math.random() * 260),
+                ry: isHighVeil ? (28 + Math.random() * 38)   : (22 + Math.random() * 36),
+                speed: (0.10 + Math.random() * 0.22) * (i % 2 === 0 ? 1 : -1),
+                baseAlpha: isHighVeil ? (0.06 + Math.random() * 0.05) : (0.05 + Math.random() * 0.06),
+                front: i > 12
+            });
+        }
+    }
+
+    function drawDemaMegastructure(ctx, ign) {
+        ctx.save();
+        ctx.globalAlpha = ign.carFade;
+        const baseY = 272;
+
+        const skyBacklight = ctx.createRadialGradient(452, 155, 20, 452, 165, 310);
+        skyBacklight.addColorStop(0.0, isConnected ? 'rgba(145, 155, 132, 0.19)' : 'rgba(120, 142, 158, 0.18)');
+        skyBacklight.addColorStop(0.48, isConnected ? 'rgba(72, 80, 68, 0.09)' : 'rgba(55, 70, 84, 0.09)');
+        skyBacklight.addColorStop(1.0, 'rgba(4, 4, 6, 0)');
+        ctx.fillStyle = skyBacklight;
+        ctx.beginPath(); ctx.arc(452, 160, 310, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = 'rgba(6, 7, 10, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(-120, baseY + 10); ctx.lineTo(-35, 248); ctx.lineTo(55, 260); ctx.lineTo(145, 240); ctx.lineTo(245, 264);
+        ctx.lineTo(665, 264); ctx.lineTo(755, 242); ctx.lineTo(845, 254); ctx.lineTo(950, baseY + 10); ctx.closePath(); ctx.fill();
+
+        ctx.save();
+        ctx.filter = 'blur(1.6px)';
+        const towers = [
+            { x: 358, w: 30, h: 112, opacity: 0.32 },
+            { x: 540, w: 30, h: 106, opacity: 0.32 },
+            { x: 406, w: 36, h: 156, opacity: 0.44 },
+            { x: 494, w: 35, h: 146, opacity: 0.42 },
+            { x: 450, w: 46, h: 216, opacity: 0.60 },
+            { x: 378, w: 38, h: 134, opacity: 0.48 },
+            { x: 518, w: 40, h: 168, opacity: 0.52 },
+            { x: 424, w: 40, h: 120, opacity: 0.54 },
+            { x: 476, w: 38, h: 98,  opacity: 0.48 }
+        ];
+
+        towers.forEach(t => {
+            const left = t.x - t.w * 0.5, top = baseY - t.h, rimRy = Math.max(2.4, t.w * 0.12);
+            const cylGrad = ctx.createLinearGradient(left, top, left + t.w, top);
+            cylGrad.addColorStop(0.00, `rgba(22, 27, 34, ${t.opacity})`);
+            cylGrad.addColorStop(0.26, `rgba(42, 50, 60, ${t.opacity})`);
+            cylGrad.addColorStop(0.65, `rgba(19, 23, 30, ${t.opacity})`);
+            cylGrad.addColorStop(1.00, `rgba(10, 13, 18, ${t.opacity})`);
+            ctx.fillStyle = cylGrad;
+            ctx.fillRect(left, top, t.w, t.h);
+
+            for (let r = 1; r <= 4; r++) {
+                const ry = top + r * 4.8;
+                ctx.strokeStyle = `rgba(175, 195, 210, ${0.06 * t.opacity})`;
+                ctx.lineWidth = 1.1;
+                ctx.beginPath(); ctx.moveTo(left + 1, ry); ctx.lineTo(left + t.w - 1, ry); ctx.stroke();
+            }
+
+            ctx.fillStyle = `rgba(5, 6, 9, ${t.opacity * 1.15})`;
+            ctx.beginPath(); ctx.ellipse(t.x, top, t.w * 0.49, rimRy, 0, 0, Math.PI * 2); ctx.fill();
+        });
+
+        const wallGrad = ctx.createLinearGradient(190, baseY - 14, 710, baseY);
+        wallGrad.addColorStop(0.0, 'rgba(6, 8, 11, 0)');
+        wallGrad.addColorStop(0.2, 'rgba(14, 17, 23, 0.48)');
+        wallGrad.addColorStop(0.5, 'rgba(20, 25, 33, 0.58)');
+        wallGrad.addColorStop(0.8, 'rgba(14, 17, 23, 0.48)');
+        wallGrad.addColorStop(1.0, 'rgba(6, 8, 11, 0)');
+        ctx.fillStyle = wallGrad;
+        ctx.fillRect(190, baseY - 12, 520, 12);
+        ctx.restore();
+
+        const atmosphericVeil = ctx.createLinearGradient(0, baseY - 190, 0, baseY + 12);
+        atmosphericVeil.addColorStop(0.0, 'rgba(5, 6, 9, 0)');
+        atmosphericVeil.addColorStop(0.55, 'rgba(12, 15, 20, 0.25)');
+        atmosphericVeil.addColorStop(0.85, 'rgba(16, 20, 27, 0.54)');
+        atmosphericVeil.addColorStop(1.0, 'rgba(7, 8, 12, 0.76)');
+        ctx.fillStyle = atmosphericVeil;
+        ctx.fillRect(180, baseY - 190, 540, 202);
+
+        ctx.restore();
+    }
+
+    function drawDarkHighwayAndGroundGraves(ctx, ign, fireLight) {
+        ctx.save();
+        ctx.globalAlpha = ign.carFade;
+
+        const groundGrad = ctx.createLinearGradient(0, 270, 0, 600);
+        groundGrad.addColorStop(0, '#050609'); groundGrad.addColorStop(0.45, '#07070b'); groundGrad.addColorStop(1, '#030305');
+        ctx.fillStyle = groundGrad;
+        ctx.fillRect(-120, 270, 1060, 340);
+
+        const roadAsphalt = ctx.createLinearGradient(410, 272, 380, 600);
+        roadAsphalt.addColorStop(0.0, '#07080c'); roadAsphalt.addColorStop(0.35, '#0c0c12'); roadAsphalt.addColorStop(0.7, '#101017'); roadAsphalt.addColorStop(1.0, '#08080c');
+        ctx.fillStyle = roadAsphalt;
+        ctx.beginPath(); ctx.moveTo(418, 272); ctx.lineTo(492, 272); ctx.lineTo(890, 600); ctx.lineTo(15, 600); ctx.closePath(); ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(418, 272); ctx.lineTo(15, 600); ctx.moveTo(492, 272); ctx.lineTo(890, 600); ctx.stroke();
+
+        const edgeAlpha = 0.09 + 0.16 * fireLight;
+        ctx.strokeStyle = isConnected ? `rgba(252, 227, 0, ${edgeAlpha})` : `rgba(220, 210, 200, ${edgeAlpha})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(422, 274); ctx.lineTo(52, 600); ctx.moveTo(488, 274); ctx.lineTo(852, 600); ctx.stroke();
+
+        const startX = 455, startY = 274, endX = 335, endY = 600;
+        [{ t0: 0.04, t1: 0.10, w: 1.0 }, { t0: 0.15, t1: 0.24, w: 1.5 }, { t0: 0.31, t1: 0.44, w: 2.3 }, { t0: 0.53, t1: 0.71, w: 3.6 }, { t0: 0.80, t1: 1.00, w: 5.2 }].forEach(seg => {
+            ctx.strokeStyle = fireLight > 0.1 ? (isConnected ? `rgba(252, 227, 0, ${0.28 + 0.42 * fireLight})` : `rgba(255, 145, 55, ${0.28 + 0.42 * fireLight})`) : 'rgba(255, 255, 255, 0.12)';
+            ctx.lineWidth = seg.w;
+            ctx.beginPath();
+            ctx.moveTo(startX + (endX - startX) * seg.t0, startY + (endY - startY) * seg.t0);
+            ctx.lineTo(startX + (endX - startX) * seg.t1, startY + (endY - startY) * seg.t1);
+            ctx.stroke();
+        });
+
+        const centerX = 455, centerY = 268;
+        const rings = [
+            { rx: 195, ry: 18, count: 16, scale: 0.65 },
+            { rx: 250, ry: 27, count: 20, scale: 0.82 },
+            { rx: 310, ry: 38, count: 24, scale: 1.00 },
+            { rx: 375, ry: 50, count: 28, scale: 1.18 },
+            { rx: 445, ry: 64, count: 32, scale: 1.36 }
+        ];
+
+        rings.forEach((ring, rIdx) => {
+            for (let i = 0; i < ring.count; i++) {
+                const u = i / (ring.count - 1);
+                const angle = Math.PI * (0.04 + u * 0.92);
+                const gx = centerX + Math.cos(angle) * ring.rx;
+                const gy = centerY + Math.sin(angle) * ring.ry;
+
+                const roadHalfWidth = 44 + (gy - 272) * 1.45;
+                const roadCenterAtY = 455 - (gy - 272) * 0.36;
+                if (Math.abs(gx - roadCenterAtY) < roadHalfWidth) continue;
+
+                const w = 4.6 * ring.scale;
+                const h = 8.5 * ring.scale;
+                const pulse = 0.42 + 0.14 * Math.sin(animTime * 1.5 + rIdx + i);
+
+                const gHalo = ctx.createRadialGradient(gx, gy - h * 0.3, 0.5, gx, gy - h * 0.3, w * 2.2);
+                gHalo.addColorStop(0, isConnected ? `rgba(252, 227, 0, ${pulse * 0.38})` : `rgba(205, 230, 255, ${pulse * 0.38})`);
+                gHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = gHalo;
+                ctx.beginPath(); ctx.ellipse(gx, gy, w * 2.1, h * 0.65, 0, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = 'rgba(2, 2, 4, 0.85)';
+                ctx.beginPath(); ctx.ellipse(gx, gy + 1.2, w * 0.72, 1.8 * ring.scale, 0, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = isConnected ? '#1d1b0b' : '#11151e';
+                ctx.strokeStyle = isConnected ? `rgba(255, 240, 130, ${pulse * 1.45})` : `rgba(220, 238, 255, ${pulse * 1.45})`;
+                ctx.lineWidth = 1.05 * Math.min(1.2, ring.scale);
+
+                ctx.beginPath();
+                ctx.moveTo(gx - w * 0.5, gy);
+                ctx.lineTo(gx - w * 0.5, gy - h * 0.62);
+                ctx.arc(gx, gy - h * 0.62, w * 0.5, Math.PI, 0, false);
+                ctx.lineTo(gx + w * 0.5, gy);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.strokeStyle = isConnected ? `rgba(255, 255, 200, ${pulse * 1.1})` : `rgba(240, 248, 255, ${pulse * 1.1})`;
+                ctx.lineWidth = 0.75 * ring.scale;
+                ctx.beginPath();
+                ctx.moveTo(gx, gy - h * 0.72);
+                ctx.lineTo(gx, gy - h * 0.22);
+                ctx.stroke();
+            }
+        });
+
+        ctx.restore();
+    }
+
+    function drawVulturesOverCar(ctx, ign) {
+        if (ign.carFade <= 0.05) return;
+        ctx.save();
+
+        for (let i = 0; i < vultures.length; i++) {
+            const v = vultures[i];
+
+            if (!isConnected) {
+                v.angle += v.speed;
+                const targetX = 395 + Math.cos(v.angle) * v.radiusX;
+                const targetY = v.baseY + Math.sin(v.angle * 2) * v.radiusY;
+                v.x += (targetX - v.x) * 0.08;
+                v.y += (targetY - v.y) * 0.08;
+            } else {
+                v.x += v.fleeVx;
+                v.y += v.fleeVy;
+            }
+
+            if (v.y < -40 || v.x < -100 || v.x > 950) continue;
+
+            const flapSpeed = isConnected ? 6.5 : 3.2;
+            const flap = Math.sin(animTime * flapSpeed + i * 1.3) * 3.2;
+
+            ctx.save();
+            ctx.translate(v.x, v.y);
+            ctx.scale(v.size, v.size);
+            if (isConnected) {
+                ctx.rotate(v.fleeVx > 0 ? -0.25 : 0.25);
+            }
+
+            ctx.fillStyle = `rgba(12, 14, 19, ${0.88 * ign.carFade})`;
+            ctx.beginPath();
+            ctx.moveTo(-14, flap);
+            ctx.quadraticCurveTo(-6, -6, 0, 0);
+            ctx.quadraticCurveTo(6, -6, 14, flap);
+            ctx.quadraticCurveTo(6, -1, 0, 3.2);
+            ctx.quadraticCurveTo(-6, -1, -14, flap);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        ctx.restore();
+    }
+
+    function drawDriftingFog(ctx, isFrontLayer, ign, fireLight) {
+        ctx.save();
+        for (let i = 0; i < fogLayers.length; i++) {
+            const f = fogLayers[i];
+            if (f.front !== isFrontLayer) continue;
+            f.x += f.speed;
+            if (f.x > 1020) f.x = -180;
+            if (f.x < -180) f.x = 1020;
+
+            const alpha = f.baseAlpha * ign.carFade;
+            const fg = ctx.createRadialGradient(f.x, f.y, 10, f.x, f.y, f.rx);
+            const tintFactor = Math.max(0, 1 - Math.hypot(f.x - 410, f.y - 365) / 280) * fireLight;
+
+            if (tintFactor > 0.08) {
+                fg.addColorStop(0.0, isConnected ? `rgba(42, 38, 16, ${alpha})` : `rgba(42, 20, 20, ${alpha})`);
+                fg.addColorStop(0.55, isConnected ? `rgba(18, 18, 16, ${alpha * 0.55})` : `rgba(18, 15, 20, ${alpha * 0.55})`);
+            } else {
+                fg.addColorStop(0.0, `rgba(24, 30, 38, ${alpha})`);
+                fg.addColorStop(0.55, `rgba(12, 15, 20, ${alpha * 0.55})`);
+            }
+            fg.addColorStop(1.0, 'rgba(5, 5, 8, 0)');
+            ctx.fillStyle = fg;
+            ctx.beginPath(); ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, f.ry / f.rx); ctx.arc(0, 0, f.rx, 0, Math.PI * 2); ctx.restore(); ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    function drawVolumetricFireMass(ctx, xStart, xEnd, baseYLeft, baseYRight, heightLeft, heightRight, time, seedOffset, opacityScale, fireGrowth) {
+        if (fireGrowth <= 0.01) return;
+        const steps = 48, effectiveAlpha = Math.min(1, fireGrowth * 1.25) * opacityScale;
+        [{ hScale: 1.02, wPad: 10, alpha: 0.72 * effectiveAlpha }, { hScale: 0.76, wPad: 3, alpha: 0.90 * effectiveAlpha }, { hScale: 0.45, wPad: -4, alpha: 0.98 * effectiveAlpha }].forEach((p, passIdx) => {
+            ctx.save();
+            const leftX = xStart - p.wPad * Math.min(1, fireGrowth), rightX = xEnd + p.wPad * Math.min(1, fireGrowth);
+            const avgBaseY = (baseYLeft + baseYRight) * 0.5, maxH = Math.max(heightLeft, heightRight) * fireGrowth * p.hScale;
+            const grad = ctx.createLinearGradient((leftX + rightX) * 0.5, avgBaseY + 10, (leftX + rightX) * 0.5 - 10, avgBaseY - Math.max(10, maxH));
+
+            if (!isConnected) {
+                if (passIdx === 0) { grad.addColorStop(0, `rgba(255,115,20,${p.alpha})`); grad.addColorStop(0.55, `rgba(230,32,20,${p.alpha*0.86})`); grad.addColorStop(1, 'rgba(95,0,0,0)'); }
+                else if (passIdx === 1) { grad.addColorStop(0, `rgba(255,232,95,${p.alpha})`); grad.addColorStop(0.52, `rgba(255,135,18,${p.alpha*0.92})`); grad.addColorStop(0.9, `rgba(215,28,15,${p.alpha*0.42})`); grad.addColorStop(1, 'rgba(120,0,0,0)'); }
+                else { grad.addColorStop(0, `rgba(255,255,245,${p.alpha})`); grad.addColorStop(0.65, `rgba(255,238,135,${p.alpha*0.88})`); grad.addColorStop(1, 'rgba(255,160,0,0)'); }
+            } else {
+                if (passIdx === 0) { grad.addColorStop(0, `rgba(252,215,0,${p.alpha})`); grad.addColorStop(0.6, `rgba(205,140,0,${p.alpha*0.82})`); grad.addColorStop(1, 'rgba(70,40,0,0)'); }
+                else if (passIdx === 1) { grad.addColorStop(0, `rgba(255,255,215,${p.alpha})`); grad.addColorStop(0.55, `rgba(252,227,0,${p.alpha*0.92})`); grad.addColorStop(1, 'rgba(165,110,0,0)'); }
+                else { grad.addColorStop(0, `rgba(255,255,255,${p.alpha})`); grad.addColorStop(0.7, `rgba(255,252,190,${p.alpha*0.9})`); grad.addColorStop(1, 'rgba(252,227,0,0)'); }
+            }
+
+            ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(leftX, baseYLeft);
+            for (let i = 0; i <= steps; i++) {
+                const u = i / steps, curX = leftX + u * (rightX - leftX), curBaseY = baseYLeft + u * (baseYRight - baseYLeft);
+                const plateauEnvelope = Math.pow(Math.min(1, u / 0.14) * Math.min(1, (1 - u) / 0.14), 0.42);
+                const localTargetH = (heightLeft + u * (heightRight - heightLeft)) * fireGrowth * p.hScale;
+                const w1 = Math.sin(u * 11.0 - time * 5.0 + seedOffset), w2 = Math.sin(u * 23.0 - time * 8.2 - seedOffset * 1.5), w3 = Math.cos(u * 35.0 - time * 11.0 + passIdx * 1.4);
+                const ridge = Math.pow(Math.max(0, 0.54 + 0.30 * w1 + 0.22 * w2 + 0.14 * w3), 1.35);
+                const flameH = localTargetH * plateauEnvelope * (0.55 + 0.62 * ridge);
+                const windShift = -flameH * 0.10 + Math.sin(time * 4.2 + u * 7) * 3.5 * Math.min(1, fireGrowth);
+                ctx.lineTo(curX + windShift, curBaseY - flameH);
+            }
+            ctx.lineTo(rightX, baseYRight); ctx.closePath(); ctx.fill(); ctx.restore();
+        });
+    }
+
+    function drawHeavyMeltedCadillac(ctx, ign) {
+        const heat = ign.metalHeat;
+        const rimColor = isConnected ? `rgba(255,255,255,${0.25+0.75*heat})` : `rgba(${Math.round(95+160*heat)},${Math.round(98+90*heat)},${Math.round(115-25*heat)},${0.30+0.70*heat})`;
+        const hotGlow = isConnected ? `rgba(252,227,0,${heat})` : `rgba(255,58,0,${heat})`;
+        const emberDark = isConnected ? `rgba(112,88,0,${heat})` : `rgba(108,10,10,${heat})`;
+
+        ctx.save(); ctx.globalAlpha = ign.carFade;
+        ctx.fillStyle = '#010102'; ctx.beginPath(); ctx.moveTo(218, 405); ctx.lineTo(508, 436); ctx.lineTo(656, 408); ctx.lineTo(395, 380); ctx.closePath(); ctx.fill();
+
+        if (heat > 0.02) {
+            const puddleGrad = ctx.createRadialGradient(405, 416, 6, 405, 416, 125);
+            puddleGrad.addColorStop(0, isConnected ? `rgba(252,227,0,${0.52*heat})` : `rgba(255,92,12,${0.55*heat})`);
+            puddleGrad.addColorStop(0.6, isConnected ? `rgba(120,95,0,${0.24*heat})` : `rgba(140,15,10,${0.25*heat})`);
+            puddleGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = puddleGrad; ctx.beginPath(); ctx.ellipse(405, 416, 130 * heat, 13 * heat, 0.04, 0, Math.PI * 2); ctx.fill();
+        }
+
+        ctx.fillStyle = '#050304'; ctx.fillRect(390, 324, 10, 26); ctx.fillRect(438, 323, 11, 27);
+        ctx.strokeStyle = '#060405'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(368, 336, 5, 9, -0.35, 0, Math.PI * 2); ctx.stroke();
+
+        const roofGrad = ctx.createLinearGradient(340, 298, 525, 355);
+        roofGrad.addColorStop(0, heat > 0.2 ? '#1a0d0a' : '#0b0b10'); roofGrad.addColorStop(0.5, '#070609'); roofGrad.addColorStop(1, '#030305');
+        ctx.fillStyle = roofGrad; ctx.beginPath();
+        ctx.moveTo(342, 346); ctx.lineTo(378, 304); ctx.bezierCurveTo(410, 309, 448, 308, 480, 301);
+        ctx.lineTo(534, 342); ctx.lineTo(468, 354); ctx.lineTo(460, 308); ctx.lineTo(422, 311); ctx.lineTo(418, 350);
+        ctx.lineTo(411, 350); ctx.lineTo(414, 311); ctx.lineTo(381, 310); ctx.lineTo(351, 346); ctx.closePath(); ctx.fill();
+
+        const hoodGrad = ctx.createLinearGradient(232, 336, 385, 358);
+        hoodGrad.addColorStop(0, heat > 0.2 ? '#2e120d' : '#0e0e15'); hoodGrad.addColorStop(0.5, '#100a0d'); hoodGrad.addColorStop(1, '#050508');
+        ctx.fillStyle = hoodGrad; ctx.beginPath(); ctx.moveTo(234, 353); ctx.quadraticCurveTo(288, 336, 342, 346); ctx.lineTo(412, 334); ctx.lineTo(306, 334); ctx.lineTo(252, 344); ctx.closePath(); ctx.fill();
+
+        if (heat > 0.05) { ctx.strokeStyle = hotGlow; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(238, 351); ctx.quadraticCurveTo(290, 340, 342, 346); ctx.stroke(); }
+
+        const trunkGrad = ctx.createLinearGradient(468, 340, 640, 368);
+        trunkGrad.addColorStop(0, heat > 0.3 ? (isConnected ? '#383008' : '#38120c') : '#101016'); trunkGrad.addColorStop(0.35, '#120f14'); trunkGrad.addColorStop(1, '#030305');
+        ctx.fillStyle = trunkGrad; ctx.beginPath(); ctx.moveTo(468, 354); ctx.lineTo(534, 342); ctx.lineTo(642, 352); ctx.lineTo(574, 368); ctx.closePath(); ctx.fill();
+
+        const sideBodyGrad = ctx.createLinearGradient(410, 344, 410, 412);
+        sideBodyGrad.addColorStop(0, heat > 0.2 ? (isConnected ? '#4a3e0a' : '#4d150e') : '#15151e'); sideBodyGrad.addColorStop(0.18, '#141116'); sideBodyGrad.addColorStop(0.55, '#040407'); sideBodyGrad.addColorStop(0.85, '#0c080a'); sideBodyGrad.addColorStop(1, heat > 0.1 ? emberDark : '#050508');
+        ctx.fillStyle = sideBodyGrad; ctx.beginPath();
+        ctx.moveTo(234, 395); ctx.lineTo(234, 353); ctx.lineTo(342, 346); ctx.lineTo(468, 354); ctx.lineTo(574, 368); ctx.lineTo(572, 415); ctx.lineTo(506, 410);
+        ctx.bezierCurveTo(504, 380, 466, 378, 462, 407); ctx.lineTo(344, 400); ctx.bezierCurveTo(340, 368, 294, 366, 290, 397); ctx.closePath(); ctx.fill();
+
+        ctx.fillStyle = '#050508'; ctx.beginPath(); ctx.moveTo(234, 353); ctx.lineTo(252, 344); ctx.lineTo(252, 386); ctx.lineTo(234, 395); ctx.closePath(); ctx.fill();
+        if (heat > 0.1) { ctx.fillStyle = hotGlow; ctx.globalAlpha = ign.carFade * 0.55 * heat; ctx.fillRect(237, 358, 10, 22); ctx.globalAlpha = ign.carFade; }
+
+        const frontBumperGrad = ctx.createLinearGradient(224, 384, 258, 398);
+        frontBumperGrad.addColorStop(0, '#2a1816'); frontBumperGrad.addColorStop(0.5, '#161620'); frontBumperGrad.addColorStop(1, '#08080c');
+        ctx.fillStyle = frontBumperGrad; ctx.strokeStyle = rimColor; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(226, 385); ctx.lineTo(254, 377); ctx.lineTo(255, 391); ctx.lineTo(228, 399); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        if (heat > 0.05) {
+            const doorHeat = ctx.createRadialGradient(395, 372, 6, 395, 372, 85);
+            doorHeat.addColorStop(0, isConnected ? `rgba(252,227,0,${0.36*heat})` : `rgba(255,68,12,${0.40*heat})`);
+            doorHeat.addColorStop(0.55, isConnected ? `rgba(140,110,0,${0.15*heat})` : `rgba(140,15,10,${0.18*heat})`);
+            doorHeat.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = doorHeat; ctx.beginPath(); ctx.ellipse(395, 372, 85, 24, 0.04, 0, Math.PI * 2); ctx.fill();
+        }
+
+        for (let i = 0; i < paintBlisters.length; i++) {
+            const b = paintBlisters[i];
+            ctx.fillStyle = (b.hot && heat > 0.3) ? `rgba(255,120,40,${0.16*heat})` : 'rgba(0,0,0,0.62)';
+            ctx.beginPath(); ctx.ellipse(b.x, b.y, b.rx, b.ry, b.rot, 0, Math.PI * 2); ctx.fill();
+        }
+
+        ctx.strokeStyle = '#010102'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(348, 347); ctx.lineTo(345, 398); ctx.moveTo(414, 350); ctx.lineTo(411, 402); ctx.moveTo(468, 354); ctx.lineTo(465, 399); ctx.stroke();
+        if (heat > 0.05) { ctx.strokeStyle = hotGlow; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(344, 390); ctx.quadraticCurveTo(404, 398, 462, 399); ctx.moveTo(508, 402); ctx.lineTo(571, 406); ctx.stroke(); }
+
+        ctx.strokeStyle = rimColor; ctx.lineWidth = 2.1;
+        ctx.beginPath(); ctx.moveTo(234, 353); ctx.lineTo(342, 346); ctx.lineTo(468, 354); ctx.lineTo(574, 368); ctx.stroke();
+
+        ctx.fillStyle = '#030305'; ctx.beginPath(); ctx.moveTo(574, 368); ctx.lineTo(642, 352); ctx.lineTo(639, 396); ctx.lineTo(572, 415); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = heat > 0.1 ? hotGlow : '#2a0808';
+        ctx.beginPath(); ctx.moveTo(571, 368); ctx.lineTo(576, 367); ctx.lineTo(574, 405); ctx.lineTo(569, 406); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(638, 352); ctx.lineTo(643, 351); ctx.lineTo(640, 386); ctx.lineTo(636, 388); ctx.closePath(); ctx.fill();
+
+        const bumperGrad = ctx.createLinearGradient(562, 408, 646, 386);
+        bumperGrad.addColorStop(0, '#2a1816'); bumperGrad.addColorStop(0.4, '#181822'); bumperGrad.addColorStop(1, '#0a0a0f');
+        ctx.fillStyle = bumperGrad; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(562, 408); ctx.lineTo(646, 384); ctx.lineTo(648, 398); ctx.lineTo(564, 424); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#030305'; ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.ellipse(316, 393, 16, 20.5, 0.04, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#140b0b'; ctx.strokeStyle = rimColor; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(316, 392, 10, 14, 0.04, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#030305'; ctx.strokeStyle = 'rgba(255,255,255,0.26)'; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.ellipse(485, 406, 16.5, 21, 0.04, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#121016'; ctx.strokeStyle = rimColor; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(485, 405, 10.2, 14.5, 0.04, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+    }
+
+    function renderFullCarScene(now) {
+        const w = sceneCanvas.width, h = sceneCanvas.height;
+        sCtx.clearRect(0, 0, w, h);
+
+        const scale = Math.min((w / 820) * 1.06, (h / 600) * 1.02);
+        const offsetX = (w - 820 * scale) * 0.50, offsetY = (h - 600 * scale) * 0.44;
+
+        animTime += 0.016;
+        const ign = getIgnitionState(now || performance.now());
+        const fireLight = Math.min(1, ign.fireGrowth * 0.9 + ign.sparkFlash * 0.7);
+
+        sCtx.save();
+        sCtx.translate(offsetX, offsetY);
+        sCtx.scale(scale, scale);
+
+        drawDarkHighwayAndGroundGraves(sCtx, ign, fireLight);
+        drawDemaMegastructure(sCtx, ign);
+        drawDriftingFog(sCtx, false, ign, fireLight);
+
+        if (fireLight > 0.01) {
+            const haloGrad = sCtx.createRadialGradient(395, 342, 14, 395, 342, 195 * Math.min(1.05, ign.fireGrowth + 0.15));
+            haloGrad.addColorStop(0.0, isConnected ? `rgba(255,255,210,${0.54*fireLight})` : `rgba(255,205,85,${0.52*fireLight})`);
+            haloGrad.addColorStop(0.38, isConnected ? `rgba(252,227,0,${0.36*fireLight})` : `rgba(255,90,15,${0.34*fireLight})`);
+            haloGrad.addColorStop(1.0, 'rgba(0,0,0,0)');
+            sCtx.fillStyle = haloGrad; sCtx.beginPath(); sCtx.arc(395, 342, 200, 0, Math.PI * 2); sCtx.fill();
+
+            const roadGrad = sCtx.createRadialGradient(395, 424, 12, 395, 424, 235);
+            roadGrad.addColorStop(0, isConnected ? `rgba(252,227,0,${0.68*fireLight})` : `rgba(255,130,20,${0.72*fireLight})`);
+            roadGrad.addColorStop(0.5, isConnected ? `rgba(200,150,0,${0.28*fireLight})` : `rgba(220,35,20,${0.32*fireLight})`);
+            roadGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            sCtx.fillStyle = roadGrad; sCtx.beginPath(); sCtx.ellipse(395, 424, 240 * Math.min(1, fireLight + 0.15), 34, 0, 0, Math.PI * 2); sCtx.fill();
+        }
+
+        if (ign.smokeAlpha > 0.01) {
+            for (let i = 0; i < smokeColumns.length; i++) {
+                const sm = smokeColumns[i];
+                sm.life = (sm.life + sm.speed) % 1;
+                const sx = sm.baseX + sm.drift * sm.life + Math.sin(sm.life * 6 + i) * 10;
+                const sy = sm.baseY - sm.life * 165 * ign.smokeAlpha;
+                const sr = sm.rad * (0.6 + sm.life * 0.9);
+                const sa = Math.sin(sm.life * Math.PI) * 0.36 * ign.smokeAlpha;
+                const smGrad = sCtx.createRadialGradient(sx, sy, 2, sx, sy, sr);
+                smGrad.addColorStop(0, `rgba(5,5,8,${sa})`); smGrad.addColorStop(0.55, `rgba(10,11,16,${sa*0.55})`); smGrad.addColorStop(1, 'rgba(5,5,8,0)');
+                sCtx.fillStyle = smGrad; sCtx.beginPath(); sCtx.arc(sx, sy, sr, 0, Math.PI * 2); sCtx.fill();
+            }
+        }
+
+        if (ign.sparkFlash > 0.01) {
+            sCtx.save(); sCtx.globalCompositeOperation = 'lighter';
+            const flashGrad = sCtx.createRadialGradient(395, 336, 2, 395, 336, 125 * ign.sparkFlash);
+            flashGrad.addColorStop(0.0, `rgba(255,255,255,${ign.sparkFlash})`);
+            flashGrad.addColorStop(0.4, `rgba(255,210,90,${ign.sparkFlash*0.8})`);
+            flashGrad.addColorStop(1.0, 'rgba(0,0,0,0)');
+            sCtx.fillStyle = flashGrad; sCtx.beginPath(); sCtx.arc(395, 336, 125 * ign.sparkFlash, 0, Math.PI * 2); sCtx.fill(); sCtx.restore();
+        }
+
+        sCtx.globalCompositeOperation = 'lighter';
+        drawVolumetricFireMass(sCtx, 244, 515, 350, 342, 68, 86, animTime, 0.0, 0.90, ign.fireGrowth);
+        drawVolumetricFireMass(sCtx, 268, 488, 348, 346, 58, 72, animTime * 1.22, 2.4, 0.88, ign.fireGrowth);
+        sCtx.globalCompositeOperation = 'source-over';
+
+        drawHeavyMeltedCadillac(sCtx, ign);
+
+        sCtx.globalCompositeOperation = 'lighter';
+        drawVolumetricFireMass(sCtx, 240, 355, 352, 346, 54, 64, animTime * 1.28, 1.2, 0.88, ign.fireGrowth);
+        drawVolumetricFireMass(sCtx, 346, 480, 347, 352, 66, 74, animTime * 1.15, 4.1, 0.92, ign.fireGrowth);
+
+        if (ign.fireGrowth > 0.25) {
+            const sparkVis = Math.min(1, (ign.fireGrowth - 0.25) * 1.4);
+            for (let i = 0; i < flyingEmbers.length; i++) {
+                const e = flyingEmbers[i];
+                e.phase += 0.08; e.x += e.vx + Math.sin(e.phase) * 0.45; e.y += e.vy;
+                if (e.y < 155) { e.x = 248 + Math.random() * 255; e.y = 350 + Math.random() * 22; }
+                sCtx.fillStyle = isConnected ? `rgba(255,250,150,${e.alpha*sparkVis})` : `rgba(255,180,60,${e.alpha*sparkVis})`;
+                sCtx.beginPath(); sCtx.arc(e.x, e.y, e.size, 0, Math.PI * 2); sCtx.fill();
+            }
+        }
+
+        sCtx.globalCompositeOperation = 'source-over';
+        drawVulturesOverCar(sCtx, ign);
+        drawDriftingFog(sCtx, true, ign, fireLight);
+        sCtx.restore();
+
+        requestAnimationFrame(renderFullCarScene);
+    }
+
+    window.addEventListener('resize', () => { renderGrungeRockTexture(); initSceneObjects(); });
+
+    const API = 'http://127.0.0.1:19888';
+    let isConnected = false, isBusy = false;
+    const DEMA_DESPAIR_QUOTE = '"No one ever leaves. The Bishops know your name, and Vialism is your only end."';
+    const TRENCH_FREEDOM_QUOTE = '"East is up // Bandito tunnel active. You are out of Dema\'s reach."';
+
+    renderGrungeRockTexture();
+    initSceneObjects();
+    triggerIgnitionSequence();
+    requestAnimationFrame(renderFullCarScene);
+
+    function formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(1024));
+        return (bytes / Math.pow(1024, i)).toFixed(2) + ' ' + units[i];
+    }
+
+    function formatSpeed(bps) {
+        if (!bps || bps < 512) return '0 KB/s';
+        if (bps >= 1048576) return (bps / 1048576).toFixed(1) + ' MB/s';
+        return Math.round(bps / 1024) + ' KB/s';
+    }
+
+    function normalizeServerName(rawName, running) {
+        if (!rawName || rawName === 'Empty Sector' || rawName === 'No Profile') {
+            return (gSlotsMask & (1 << gActiveNode)) ? 'Trench // Bandito' : 'Empty Sector';
+        }
+        let clean = String(rawName);
+        const vlessIdx = clean.indexOf('vless://');
+        if (vlessIdx !== -1) clean = clean.substring(0, vlessIdx);
+        const protoIdx = clean.indexOf('(VLESS');
+        if (protoIdx !== -1) clean = clean.substring(0, protoIdx);
+        const firstClose = clean.indexOf(')');
+        if (firstClose !== -1) clean = clean.substring(0, firstClose + 1);
+        clean = clean.trim();
+        if (!clean || clean === 'LOCAL-TEST-MODE' || clean === 'DEMA-NODE-01') {
+            return running ? 'Trench // Bandito' : 'Dema';
+        }
+        return clean;
+    }
+
+    function maskSavedUrl(url, masterUrl) {
+        if (masterUrl && masterUrl.length > 0 && (!url || url.length === 0)) {
+            return 'Слот пуст (активна авто-подписка: ' + masterUrl.substring(0, 38) + '...)';
+        }
+        if (!url || url.length === 0) return 'Слот пуст — кликни сюда, чтобы вставить ссылку подписки https:// или ключ VLESS / Hysteria 2';
+        let clean = url;
+        const secondVless = clean.indexOf('vless://', 8);
+        if (secondVless !== -1) clean = clean.substring(0, secondVless);
+        const hashIdx = clean.indexOf('#');
+        if (hashIdx !== -1 && clean.length > 44) {
+            return clean.substring(0, 28) + '...' + decodeURIComponent(clean.substring(hashIdx));
+        }
+        return clean.length > 56 ? (clean.substring(0, 52) + '...') : clean;
+    }
+
+    function setVisualConnected(running, errorNote) {
+        isConnected = !!running;
+        document.body.classList.toggle('connected', isConnected);
+        document.getElementById('statusTitle').textContent = isConnected ? 'CONNECTED' : 'DISCONNECTED';
+
+        if (errorNote && errorNote.startsWith('Error:')) {
+            document.getElementById('statusSub').textContent = errorNote;
+        } else {
+            document.getElementById('statusSub').textContent = isConnected ? TRENCH_FREEDOM_QUOTE : DEMA_DESPAIR_QUOTE;
+        }
+
+        document.getElementById('telemetryLeft').textContent = isConnected
+            ? 'BANDITO COMPASS // EAST IS UP // TUNNEL SECURE'
+            : 'DMAORG.INFO // VIOLATION CODE 15398642_14';
+        document.getElementById('telemetryRight').textContent = 'ENCRYPTION: VLESS-REALITY';
+        document.getElementById('perimeterStatus').textContent = isConnected ? 'BREACHED (TRENCH)' : 'LOCKED (9 BISHOPS)';
+    }
+
+    function applyServerStats(data) {
+        if (typeof data.node_id === 'number') gActiveNode = data.node_id;
+        if (typeof data.slots_mask === 'number') gSlotsMask = data.slots_mask;
+        if (Array.isArray(data.slot_names) && data.slot_names.length === 9) {
+            gSlotNames = data.slot_names;
+        }
+        if (typeof data.proto === 'string') gActiveProto = data.proto;
+        updateWheelLegend();
+
+        const running = data.running === 1;
+        setVisualConnected(running, data.note);
+        document.getElementById('serverName').textContent = normalizeServerName(data.server, running);
+
+        if (typeof data.ping === 'number' && data.ping > 0) document.getElementById('pingVal').textContent = data.ping + ' ms';
+        else document.getElementById('pingVal').textContent = '—';
+
+        if (typeof data.used_bytes === 'number') {
+            document.getElementById('dataVal').textContent = formatBytes(data.used_bytes);
+        }
+        if (running && typeof data.down_bps === 'number') {
+            document.getElementById('speedVal').textContent = '↓ ' + formatSpeed(data.down_bps) + '  ↑ ' + formatSpeed(data.up_bps || 0);
+        } else {
+            document.getElementById('speedVal').textContent = '';
+        }
+
+        if (typeof data.opt_zapret === 'number') document.getElementById('optZapret').checked = (data.opt_zapret === 1);
+        if (typeof data.opt_quic === 'number')   document.getElementById('optQuic').checked   = (data.opt_quic === 1);
+        const edgeMux = document.getElementById('optEdgeMux');
+        if (!edgeMux.disabled && typeof data.opt_edge_mux === 'number') edgeMux.checked = data.opt_edge_mux === 1;
+
+        gSavedUrl = (typeof data.saved_url === 'string') ? data.saved_url : '';
+        gMasterSub = (typeof data.master_sub === 'string') ? data.master_sub : '';
+
+        const hasKey = (gSlotsMask & (1 << gActiveNode)) !== 0;
+        const roleText = hasKey ? gSlotNames[gActiveNode] : 'EMPTY SECTOR';
+        document.getElementById('subBannerTitle').textContent = `Access Token / Subscription (Sector #${gActiveNode + 1}: ${roleText})`;
+        document.getElementById('subBannerDesc').textContent = maskSavedUrl(gSavedUrl, gMasterSub);
+    }
+
+    document.getElementById('powerBtn').addEventListener('click', async () => {
+        if (isBusy) return;
+        isBusy = true;
+        const targetState = !isConnected;
+        setVisualConnected(targetState, '');
+        try {
+            const res = await fetch(API + '/toggle?t=' + Date.now());
+            applyServerStats(await res.json());
+        } catch (err) {
+            setVisualConnected(false, '');
+        }
+        isBusy = false;
+    });
+
+    async function updateEdgeMux(control) {
+        const requested = control.checked;
+        control.disabled = true;
+        try {
+            const res = await fetch(API + '/edge_mux?enabled=' + Number(requested), {method: 'POST'});
+            if (!res.ok) throw new Error('Unable to save EDGE setting');
+            const data = await res.json();
+            control.disabled = false;
+            applyServerStats(data);
+            showToast(control.checked === requested ? 'Mux применится после переподключения' : 'Не удалось сохранить Mux');
+        } catch (e) {
+            control.checked = !requested;
+            showToast('Не удалось сохранить Mux');
+        } finally {
+            control.disabled = false;
+        }
+    }
+
+    async function updateCoreOptions() {
+        const z = document.getElementById('optZapret').checked ? 1 : 0;
+        const q = document.getElementById('optQuic').checked ? 1 : 0;
+        try {
+            const res = await fetch(`${API}/set_opt?zapret=${z}&quic=${q}&t=${Date.now()}`);
+            applyServerStats(await res.json());
+            showToast('Параметры туннеля сохранены');
+        } catch (e) {}
+    }
+
+    async function pingAndSync() {
+        showToast('Синхронизация подписки и проверка TCP-пинга...');
+        document.getElementById('pingVal').textContent = '...';
+        try {
+            const res = await fetch(API + '/sync?t=' + Date.now());
+            const data = await res.json();
+            applyServerStats(data);
+            showToast(data.ping > 0 ? `Пинг до сервера: ${data.ping} мс` : 'Сервер не ответил на TCP-пинг');
+        } catch (e) {}
+        setTimeout(() => switchNav(document.getElementById('navHome')), 600);
+    }
+
+    async function resetNetworkStack() {
+        showToast('Кэш DNS провайдера и таблица ARP очищены');
+        try {
+            const res = await fetch(API + '/net_reset?t=' + Date.now());
+            applyServerStats(await res.json());
+        } catch (e) {}
+        setTimeout(() => switchNav(document.getElementById('navHome')), 600);
+    }
+
+    async function openLogsModal() {
+        document.getElementById('logsModal').classList.add('open');
+        await refreshXrayLogs();
+    }
+    function closeLogsModal() {
+        document.getElementById('logsModal').classList.remove('open');
+        switchNav(document.getElementById('navHome'));
+    }
+    async function refreshXrayLogs() {
+        const box = document.getElementById('logContentBox');
+        try {
+            const res = await fetch(API + '/logs?t=' + Date.now());
+            const text = await res.text();
+            box.textContent = text || '[V21 LOG] Журнал пуст.';
+            box.scrollTop = box.scrollHeight;
+        } catch (e) {
+            box.textContent = '[V21 Error] Не удалось связаться с локальным сервером V21.';
+        }
+    }
+    async function clearXrayLogs() {
+        try {
+            const res = await fetch(API + '/clear_logs?t=' + Date.now());
+            const text = await res.text();
+            document.getElementById('logContentBox').textContent = text || '[V21 LOG] Лог очищен.';
+            showToast('Лог-файл очищен');
+        } catch (e) {}
+    }
+    function copyXrayLogs() {
+        const text = document.getElementById('logContentBox').textContent;
+        navigator.clipboard.writeText(text);
+        showToast('Лог скопирован в буфер обмена');
+    }
+
+    async function minimizeToTray() { try { await fetch(API + '/minimize_tray?t=' + Date.now()); } catch (e) {} }
+    async function quitFullApp() { try { await fetch(API + '/quit_app?t=' + Date.now()); } catch (e) {} window.close(); }
+    async function fetchStatus() { if (isBusy) return; try { const res = await fetch(API + '/status?t=' + Date.now()); applyServerStats(await res.json()); } catch (e) {} }
+    async function pingCurrentServer() { document.getElementById('pingVal').textContent = '...'; try { const res = await fetch(API + '/ping?t=' + Date.now()); applyServerStats(await res.json()); } catch (e) {} }
+
+    function openModal() {
+        document.getElementById('modalSectorTitle').textContent = `НАСТРОЙКА ПОДПИСКИ ИЛИ СЕКТОРА #${gActiveNode + 1}`;
+        const inp = document.getElementById('subInput');
+        inp.value = gSavedUrl || gMasterSub || '';
+        document.getElementById('subModal').classList.add('open');
+        setTimeout(() => { inp.focus(); inp.select(); }, 50);
+    }
+    function closeModal() {
+        document.getElementById('subModal').classList.remove('open');
+        switchNav(document.getElementById('navHome'));
+    }
+    async function saveSub() {
+        const val = document.getElementById('subInput').value.trim();
+        closeModal();
+        try {
+            const res = await fetch(API + '/set_sub?url=' + encodeURIComponent(val));
+            const data = await res.json();
+            applyServerStats(data);
+            if (val.startsWith('http')) {
+                showToast('Подписка разобрана! Протоколы распределены по башням');
+            } else {
+                showToast(`Ключ сохранен в Сектор #${gActiveNode + 1}`);
+            }
+        } catch (e) {}
+    }
+    async function clearCurrentSlot() {
+        document.getElementById('subInput').value = 'EMPTY';
+        await saveSub();
+        showToast(`Сектор #${gActiveNode + 1} очищен`);
+    }
+    function switchNav(el) { document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active')); el.classList.add('active'); }
+
+    fetchStatus();
+    setInterval(fetchStatus, 1000);
+</script>
+</body>
+</html>

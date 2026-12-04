@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="v21_quick_toggle"
+        android:enabled="true"
+        android:icon="@drawable/ic_v21_mono"
+        android:shortcutShortLabel="@string/shortcut_toggle_short"
+        android:shortcutLongLabel="@string/shortcut_toggle_long">
+        <intent
+            android:action="com.v21.dema.TOGGLE_VPN"
+            android:targetPackage="com.v21.dema"
+            android:targetClass="com.v21.dema.vpn.V21ToggleActivity" />
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">V21</string>
+    <string name="shortcut_toggle_short">Переключить VPN</string>
+    <string name="shortcut_toggle_long">Включить или выключить V21 VPN</string>
+</resources>

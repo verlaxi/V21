@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Две вертикальные полосы || -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2,4 H4.3 V20 H2 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M5.8,4 H8.1 V20 H5.8 Z" />
+    <!-- Центральный штрих - -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.5,10.8 L13.0,10.8 L12.5,13.2 L9.5,13.2 Z" />
+    <!-- Два наклонных слэша // -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M15.9,4 L18.2,4 L14.6,20 L12.3,20 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M19.7,4 L22.0,4 L18.4,20 L16.1,20 Z" />
+</vector>
